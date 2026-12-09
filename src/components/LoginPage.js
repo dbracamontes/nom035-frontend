@@ -1,25 +1,34 @@
-import React, { useState } from 'react';
-import { Button, TextField, Paper, Typography, Alert, Divider, Stack, ToggleButtonGroup, ToggleButton, Box } from '@mui/material';
+import React, { useEffect, useState } from 'react';
+import { Button, TextField, Paper, Typography, Alert, Divider, Stack, Box } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { requestPasswordReset, confirmPasswordReset } from '../api/nom035';
-
+const PASSWORD_RECOVERY_ENABLED = false;
 
 function LoginPage({ onLogin }) {
   const { t } = useTranslation();
+  const recoveryTokenFromLink =
+  new URLSearchParams(window.location.hash.replace(/^#/, '')).get('reset-token') || '';
+
+const tokenFromLink = PASSWORD_RECOVERY_ENABLED ? recoveryTokenFromLink : '';
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [showRecovery, setShowRecovery] = useState(false);
-  const [recoveryMode, setRecoveryMode] = useState('request');
+  const [showRecovery, setShowRecovery] = useState(Boolean(tokenFromLink));
+  const [recoveryMode, setRecoveryMode] = useState(tokenFromLink ? 'confirm' : 'request');
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [recoveryMessage, setRecoveryMessage] = useState(null);
   const [recoveryError, setRecoveryError] = useState(null);
   const [recoveryLoading, setRecoveryLoading] = useState(false);
-  const [resetToken, setResetToken] = useState('');
+  const [resetToken] = useState(tokenFromLink);
   const [resetPasswordValue, setResetPasswordValue] = useState('');
   const [resetPasswordConfirm, setResetPasswordConfirm] = useState('');
-  const [generatedToken, setGeneratedToken] = useState(null);
+
+  useEffect(() => {
+  if (recoveryTokenFromLink) {
+    window.history.replaceState(null, '', window.location.pathname);
+  }
+}, [recoveryTokenFromLink]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -39,22 +48,24 @@ function LoginPage({ onLogin }) {
     try {
       if (recoveryMode === 'request') {
         const response = await requestPasswordReset(recoveryEmail.trim());
-        setGeneratedToken(response.data?.token || null);
-        const expiresAt = response.data?.expiresAt ? new Date(response.data.expiresAt).toLocaleString() : null;
-        setRecoveryMessage(expiresAt ? t('login.tokenGeneratedExpires', 'Token generado. Expira el {{date}}.', { date: expiresAt }) : t('login.tokenGenerated', 'Token generado correctamente.'));
+        setRecoveryMessage(
+          response.data?.message ||
+          t('login.resetEmailSent', 'Si la cuenta existe, recibirás un enlace para restablecer la contraseña.')
+        );
       } else {
         if (resetPasswordValue !== resetPasswordConfirm) {
           throw new Error(t('login.passwordMismatch', 'Las contraseñas no coinciden'));
         }
         await confirmPasswordReset(resetToken.trim(), resetPasswordValue);
         setRecoveryMessage(t('login.passwordResetSuccess', 'Contraseña restablecida. Ya puedes iniciar sesión con la nueva contraseña.'));
-        setGeneratedToken(null);
-        setResetToken('');
         setResetPasswordValue('');
         setResetPasswordConfirm('');
+        setRecoveryMode('request');
       }
     } catch (err) {
-      const message = err.response?.data?.message || err.message || t('login.operationFailed', 'No se pudo completar la operación');
+      const message = err.response?.status === 503
+        ? t('login.recoveryContactAdmin', 'Para recuperación de contraseña, póngase en contacto con el administrador')
+        : (err.response?.data?.message || err.message || t('login.operationFailed', 'No se pudo completar la operación'));
       setRecoveryError(message);
     } finally {
       setRecoveryLoading(false);
@@ -108,7 +119,10 @@ function LoginPage({ onLogin }) {
           {loading ? t('login.signingIn', 'Entrando...') : t('login.signIn', 'Entrar')}
         </Button>
       </form>
-
+{PASSWORD_RECOVERY_ENABLED && (
+  <>
+  {PASSWORD_RECOVERY_ENABLED && (
+  <>
       <Divider sx={{ my: 3 }}>
         <Button
           size="small"
@@ -120,8 +134,6 @@ function LoginPage({ onLogin }) {
                 setRecoveryEmail('');
                 setRecoveryMessage(null);
                 setRecoveryError(null);
-                setGeneratedToken(null);
-                setResetToken('');
                 setResetPasswordValue('');
                 setResetPasswordConfirm('');
               }
@@ -132,65 +144,33 @@ function LoginPage({ onLogin }) {
           {showRecovery ? t('login.hideRecovery', 'Ocultar recuperación') : t('login.forgotPassword', '¿Olvidaste tu contraseña?')}
         </Button>
       </Divider>
+      </>
+)}
 
       {showRecovery && (
         <Box>
           <Typography variant="subtitle1" gutterBottom>{t('login.recoveryTitle', 'Recuperación de contraseña')}</Typography>
-          <ToggleButtonGroup
-            value={recoveryMode}
-            exclusive
-            onChange={(_, value) => {
-              if (!value) return;
-              setRecoveryMode(value);
-              setRecoveryMessage(null);
-              setRecoveryError(null);
-              if (value === 'request') {
-                setResetToken('');
-                setResetPasswordValue('');
-                setResetPasswordConfirm('');
-              } else {
-                setGeneratedToken(null);
-                setRecoveryEmail('');
-              }
-            }}
-            fullWidth
-            size="small"
-            sx={{ mb: 2 }}
-          >
-            <ToggleButton value="request"            >{t('login.requestToken', 'Solicitar token')}</ToggleButton>
-                        <ToggleButton value="confirm">{t('login.reset', 'Restablecer')}</ToggleButton>
-          </ToggleButtonGroup>
-
           <Stack spacing={2}>
             {recoveryMode === 'request' ? (
-              <>
-                <TextField
-                  label={t('login.email', 'Correo electrónico')}
-                  type="email"
-                  value={recoveryEmail}
-                  onChange={e => setRecoveryEmail(e.target.value)}
-                  fullWidth
-                />
-                {generatedToken && (
-                  <Alert severity="info">
-                    <Typography variant="body2" fontWeight={600}>Token: {generatedToken}</Typography>
-                    <Typography variant="caption">{t('login.shareTokenHint', 'Comparte este token con el usuario o úsalo en el formulario de restablecimiento.')}</Typography>
-                  </Alert>
-                )}
-              </>
+              <TextField
+                label={t('login.email', 'Correo electrónico')}
+                type="email"
+                value={recoveryEmail}
+                onChange={e => setRecoveryEmail(e.target.value)}
+                fullWidth
+              />
             ) : (
               <>
-                <TextField
-                  label={t('login.recoveryToken', 'Token de recuperación')}
-                  value={resetToken}
-                  onChange={e => setResetToken(e.target.value)}
-                  fullWidth
-                />
+                <Alert severity="info">
+                  {t('login.resetLinkInstructions', 'Establece una contraseña nueva. Este enlace solo puede usarse una vez.')}
+                </Alert>
                 <TextField
                   label={t('login.newPassword', 'Nueva contraseña')}
                   type="password"
                   value={resetPasswordValue}
                   onChange={e => setResetPasswordValue(e.target.value)}
+                  inputProps={{ minLength: 12 }}
+                  helperText={t('login.passwordRequirements', 'Mínimo 12 caracteres')}
                   fullWidth
                 />
                 <TextField
@@ -211,11 +191,13 @@ function LoginPage({ onLogin }) {
               onClick={handleRecoveryAction}
               disabled={isRecoveryActionDisabled()}
             >
-              {recoveryLoading ? t('login.processing', 'Procesando...') : (recoveryMode === 'request' ? t('login.generateToken', 'Generar token') : t('login.resetPassword', 'Restablecer contraseña'))}
+              {recoveryLoading ? t('login.processing', 'Procesando...') : (recoveryMode === 'request' ? t('login.sendResetLink', 'Enviar enlace de recuperación') : t('login.resetPassword', 'Restablecer contraseña'))}
             </Button>
           </Stack>
         </Box>
       )}
+        </>
+)}
     </Paper>
   );
 }

@@ -53,6 +53,7 @@ import { UserContext } from "../context/UserContext";
 import SearchIcon from "@mui/icons-material/Search";
 
 const ITEM_HEIGHT = 48;
+const PASSWORD_RECOVERY_ENABLED = false;
 const ITEM_PADDING_TOP = 8;
 const MenuProps = {
   PaperProps: {
@@ -105,7 +106,6 @@ export default function UserRoleManagement() {
   const [error, setError] = useState(null);
   const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "success" });
   const [passwordDialog, setPasswordDialog] = useState({ open: false, user: null, password: "" });
-  const [resetDialog, setResetDialog] = useState({ open: false, token: "", expiresAt: null });
   const [manualPasswordDialog, setManualPasswordDialog] = useState({ open: false, user: null, value: "", confirm: "" });
   const [deleteDialog, setDeleteDialog] = useState({ open: false, row: null });
   const [searchTerm, setSearchTerm] = useState("");
@@ -332,15 +332,10 @@ export default function UserRoleManagement() {
       )
     );
     try {
-      const response = await requestPasswordReset(row.data.email);
-      setResetDialog({
-        open: true,
-        token: response.data ? response.data.token : "",
-        expiresAt: response.data ? response.data.expiresAt : null
-      });
+      await requestPasswordReset(row.data.email);
       setSnackbar({
         open: true,
-        message: t("users.feedback.resetLink", "Se generó un enlace de recuperación"),
+        message: t("users.feedback.resetLink", "Si la cuenta existe, se envió un enlace de recuperación al correo registrado"),
         severity: "info"
       });
     } catch (err) {
@@ -573,6 +568,7 @@ export default function UserRoleManagement() {
                           </IconButton>
                         </span>
                       </Tooltip>
+                      {PASSWORD_RECOVERY_ENABLED && (
                       <Tooltip title={t("users.actions.requestReset", "Solicitar recuperación")}
                         >
                         <span>
@@ -586,6 +582,7 @@ export default function UserRoleManagement() {
                           </IconButton>
                         </span>
                       </Tooltip>
+                      )}
                       <Tooltip title={t("users.actions.delete", "Eliminar usuario")}>
                         <span>
                           <IconButton
@@ -690,45 +687,6 @@ export default function UserRoleManagement() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setPasswordDialog({ open: false, user: null, password: "" })}>
-            {t("common.cancel", "Cancelar")}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      <Dialog
-        open={resetDialog.open}
-        onClose={() => setResetDialog({ open: false, token: "", expiresAt: null })}
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogTitle>{t("users.dialogs.resetTitle", "Enlace de recuperación")}</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            {t("users.dialogs.resetBody", "Comparte el siguiente token con el usuario para completar la recuperación de contraseña desde la pantalla de restablecimiento.")}
-          </DialogContentText>
-          {resetDialog.token && (
-            <Paper variant="outlined" sx={{ p: 2, mt: 2, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <Box>
-                <Typography fontFamily="monospace" fontSize={16} fontWeight={600}>
-                  {resetDialog.token}
-                </Typography>
-                {resetDialog.expiresAt && (
-                  <Typography variant="caption" color="text.secondary">
-                    {t("users.labels.expires", "Expira el {{value}}", { value: new Date(resetDialog.expiresAt).toLocaleString() })}
-                  </Typography>
-                )}
-              </Box>
-              <Tooltip title={t("users.actions.copy", "Copiar")}
-                >
-                <IconButton onClick={() => handleCopy(resetDialog.token)}>
-                  <ContentCopyIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-            </Paper>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setResetDialog({ open: false, token: "", expiresAt: null })}>
             {t("common.cancel", "Cancelar")}
           </Button>
         </DialogActions>
